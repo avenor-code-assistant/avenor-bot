@@ -16,9 +16,9 @@ from telegram import Update, ChatPermissions, InlineKeyboardButton, InlineKeyboa
 from telegram.constants import ChatMemberStatus, ChatType, MessageEntityType
 from telegram.error import TelegramError, Forbidden
 from telegram.ext import (Application, CommandHandler, MessageHandler, ChatJoinRequestHandler,
-                          ChatMemberHandler, PreCheckoutQueryHandler, filters)
+                          ChatMemberHandler, PreCheckoutQueryHandler, CallbackQueryHandler, filters)
 from storage import Store
-from intake import Intake, wording
+from intake import Intake, wording, ACCOUNT
 
 os.umask(0o077)
 load_dotenv(Path(__file__).with_name('.env'))
@@ -34,6 +34,13 @@ ACCESS = os.getenv('ENABLE_CHANNEL_ACCESS', 'false').lower() == 'true'
 WEBHOOK_URL = os.getenv('RENDER_EXTERNAL_URL', '').rstrip('/')
 CONTACT = os.getenv('ADMIN_CONTACT', 'ابعت /support في الخاص')
 COMMUNITY = os.getenv('COMMUNITY_URL', '')
+# Client-facing links, set as Render environment variables. Empty means the bot explains
+# the route instead of sending a dead link.
+WEBSITE_URL = os.getenv('WEBSITE_URL', '')
+COPY_URL = os.getenv('COPY_URL', '')
+SCANNER_URL = os.getenv('SCANNER_URL', 'https://files.instinct.com/55fogcx9zuft-avenor-gold-scanner-code')
+CHANNEL_URL = os.getenv('CHANNEL_URL', '')
+REGISTER_URL = os.getenv('REGISTER_URL', 'https://dupoin.pro/oqhxs66fi')
 RULES = os.getenv('GROUP_RULES', 'احترام الجميع. ممنوع السبام والروابط والتحويلات من غير إذن. التداول فيه مخاطرة ومفيش ربح مضمون.')
 FAQ = os.getenv('SIGNALS_FAQ', '📌 التوصيات نتيجة تحليل واجتهاد، مش وعد بربح. زي أي تجارة في الدنيا، فيها مكسب وفيها مخاطرة، فادخل بمبلغ مرتاحله.')
 TERMS = os.getenv('TERMS_TEXT', 'لم يتم تحديد شروط البيع بعد.')
@@ -63,6 +70,80 @@ def stamp(ts):
 def keyboard():
     # Commands are used instead of callback buttons to keep navigation simple.
     return InlineKeyboardMarkup([[InlineKeyboardButton('الجروب المجاني', url=COMMUNITY)]]) if COMMUNITY else None
+
+
+SUPPORT = '@eng_Ali_zagloul'
+MENU_INTRO = ('أهلاً بيك في Avenor 👋\n'
+              'اختار إنت عايز إيه وأنا أبعتلك اللينك على طول:')
+
+
+def menu_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton('📚 التعليم', callback_data='menu:edu'),
+         InlineKeyboardButton('📈 الكوبي', callback_data='menu:copy')],
+        [InlineKeyboardButton('🧮 الاسكانر', callback_data='menu:scanner'),
+         InlineKeyboardButton('📢 قناة التوصيات', callback_data='menu:channel')],
+    ])
+
+
+def one_button(label, data=None, url=None):
+    if not (data or url):
+        return None
+    return InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=data, url=url)]])
+
+
+EDU_TEXT = ('التعليم 📚\n'
+            'شرح أساسيات التداول، إدارة رأس المال، وخطة العمل على الشارت، خطوة بخطوة.\n'
+            + ('الموقع: ' + WEBSITE_URL if WEBSITE_URL else 'لينك الموقع هيوصلك من الإدارة: ' + SUPPORT))
+
+COPY_TEXT = ('الكوبي 📈\n'
+             'توصياتنا بتتنسخ على حسابك عند الوسيط، من غير ما تفتح الصفقة بنفسك.\n\n'
+             'الخطوات:\n'
+             '١. سجّل من رابط الإدارة: ' + REGISTER_URL + '\n'
+             '٢. اعمل إيداع عند الوسيط.\n'
+             '٣. ابعت صورة تأكيد الإيداع ورقم حساب التداول، والإدارة تراجع وتفعّل الكوبي على حسابك.\n\n'
+             'البوت مش بيتحقق من الإيداع ولا بيفعّل حاجة لوحده.\n'
+             'التداول فيه مخاطرة وممكن تخسر رأس مالك. مفيش ربح مضمون.')
+
+SCANNER_TEXT = ('الاسكانر 🧮\n'
+                'مؤشر AVENOR Gold Scanner على TradingView، ومجاني للكل.\n'
+                'دوس الزرار، انسخ الكود كله، والصقه في Pine Editor جوه TradingView وبعدها Add to chart.')
+
+CHANNEL_TEXT = ('قناة التوصيات 📢\n'
+                'التوصيات بتنزل على القناة. الدخول بعد مراجعة الإدارة.\n'
+                + ('لينك القناة: ' + CHANNEL_URL if CHANNEL_URL else 'لينك القناة بيوصلك بعد ما الإدارة تراجع طلبك.'))
+
+COPY_ASK = ('تمام، طلب الكوبي 📈\n'
+            'ابعت صورة واحدة لتأكيد الإيداع، واكتب رقم حساب التداول فقط في وصف الصورة.\n'
+            'اخفي بيانات البطاقة والحساب البنكي والعنوان قبل ما تبعتها.\n'
+            'الصورة ورقم الحساب بيوصلوا لإدارة Avenor في الخاص على تيليجرام للمراجعة، ومش بيتحفظوا في قاعدة بيانات البوت.\n'
+            '/cancel للإلغاء قبل الإرسال.')
+COPY_WAIT = 'مستني صورة تأكيد الإيداع، واكتب رقم حساب التداول فقط في وصف الصورة. /cancel للإلغاء.'
+COPY_BAD = 'ابعت الصورة من جديد واكتب رقم حساب التداول فقط في وصفها، من غير أي كلام تاني.'
+COPY_OK = ('وصل طلبك للإدارة للمراجعة ✅\n'
+           'ده مش تأكيد قبول، والإدارة هي اللي بتفعّل الكوبي على حسابك بعد المراجعة.\n'
+           'لو المراجعة اتأخرت: ' + SUPPORT)
+COPY_FAIL = 'تعذر تأكيد وصول الطلب. متبعتش تاني دلوقتي، وكلّم الدعم: ' + SUPPORT
+
+STORE.db.executescript('CREATE TABLE IF NOT EXISTS copy_requests(user_id INTEGER PRIMARY KEY, '
+                       'status TEXT NOT NULL, updated INTEGER NOT NULL);')
+STORE.db.commit()
+
+
+def copy_row(uid):
+    return STORE.db.execute('SELECT * FROM copy_requests WHERE user_id=?', (uid,)).fetchone()
+
+
+def copy_put(uid, status):
+    with STORE.db:
+        STORE.db.execute('INSERT INTO copy_requests VALUES(?,?,?) ON CONFLICT(user_id) '
+                         'DO UPDATE SET status=excluded.status, updated=excluded.updated',
+                         (uid, status, int(time.time())))
+
+
+def copy_clear(uid):
+    with STORE.db:
+        STORE.db.execute('DELETE FROM copy_requests WHERE user_id=?', (uid,))
 
 
 async def alert(bot, key, text):
@@ -110,7 +191,7 @@ async def start(update, context):
     if update.effective_chat.type != ChatType.PRIVATE:
         return
     STORE.remember(update.effective_user.id, update.effective_user.full_name)
-    await update.effective_message.reply_text(wording('/start'))
+    await update.effective_message.reply_text(MENU_INTRO, reply_markup=menu_keyboard())
 
 
 async def help_cmd(update, context):
@@ -513,6 +594,104 @@ async def moderate(update, context):
         await update.message.reply_text(f'/{cmd} USER_ID' + (' MINUTES (1 أو أكتر)' if cmd == 'mute' else ''))
 
 
+async def menu_choice(update, context):
+    q = update.callback_query
+    await q.answer()
+    action = (q.data or '').split(':', 1)[-1]
+    chat = q.message.chat_id if q.message else update.effective_chat.id
+    bot = context.bot
+    if action == 'edu':
+        await bot.send_message(chat, EDU_TEXT, disable_web_page_preview=True,
+                               reply_markup=one_button('افتح الموقع', url=WEBSITE_URL) if WEBSITE_URL else None)
+    elif action == 'copy':
+        await bot.send_message(chat, COPY_TEXT, disable_web_page_preview=True,
+                               reply_markup=one_button('ابدأ طلب الكوبي', data='menu:copystart') if ADMIN else None)
+    elif action == 'scanner':
+        await bot.send_message(chat, SCANNER_TEXT, disable_web_page_preview=True,
+                               reply_markup=one_button('📋 صفحة الكود', url=SCANNER_URL) if SCANNER_URL else None)
+    elif action == 'channel':
+        await bot.send_message(chat, CHANNEL_TEXT, disable_web_page_preview=True,
+                               reply_markup=one_button('افتح القناة', url=CHANNEL_URL) if CHANNEL_URL else None)
+        await bot.send_message(chat, wording('/start'), disable_web_page_preview=True,
+                               reply_markup=one_button('قدّم طلب الانضمام', data='menu:apply'))
+    elif action == 'apply':
+        await INTAKE.apply(update, context)
+    elif action == 'copystart':
+        await copy_begin(update, context)
+
+
+async def copy_begin(update, context):
+    user = update.effective_user
+    chat = update.effective_chat
+    if not user or not chat or chat.type != ChatType.PRIVATE:
+        await context.bot.send_message(user.id if user else ADMIN,
+                                       'ابعت /start في خاص البوت واختار الكوبي من الأزرار.')
+        return
+    if not ADMIN:
+        await context.bot.send_message(chat.id, 'الطلبات مش متاحة دلوقتي. كلّم الدعم: ' + SUPPORT)
+        return
+    copy_put(user.id, 'awaiting')
+    await context.bot.send_message(chat.id, COPY_ASK)
+
+
+async def copy_photo(update, context):
+    msg = update.effective_message
+    user = update.effective_user
+    if not msg or not user or not msg.photo:
+        return False
+    row = copy_row(user.id)
+    if not row or row['status'] != 'awaiting':
+        return False
+    if getattr(msg, 'media_group_id', None):
+        await msg.reply_text('ابعت صورة واحدة بس، مش ألبوم. ' + COPY_WAIT)
+        return True
+    account = (msg.caption or '').strip()
+    if not ACCOUNT.fullmatch(account):
+        await msg.reply_text(COPY_BAD)
+        return True
+    copy_put(user.id, 'sending')
+    try:
+        await context.bot.send_photo(chat_id=ADMIN, photo=msg.photo[-1].file_id, protect_content=True,
+                                     caption=('طلب كوبي جديد\nTelegram User ID: ' + str(user.id) +
+                                              '\nحساب التداول: ' + account +
+                                              '\n\nالمستخدم بعت البيانات بنفسه. الصورة مش تحقق من إيداع فعلي. '
+                                              'راجع سجلك عند الوسيط قبل التفعيل. البوت مش بيفعّل الكوبي ولا بيضيف صلاحيات.'))
+    except TelegramError:
+        copy_put(user.id, 'uncertain')
+        await msg.reply_text(COPY_FAIL)
+        return True
+    copy_put(user.id, 'submitted')
+    await msg.reply_text(COPY_OK)
+    return True
+
+
+async def private_photo(update, context):
+    if await copy_photo(update, context):
+        return
+    await INTAKE.photo(update, context)
+
+
+async def private_text(update, context):
+    row = copy_row(update.effective_user.id) if update.effective_user else None
+    if row and row['status'] == 'awaiting' and getattr(update.effective_message, 'text', None):
+        await update.effective_message.reply_text(COPY_WAIT)
+        return
+    await INTAKE.other(update, context)
+
+
+async def cancel_cmd(update, context):
+    if update.effective_chat.type != ChatType.PRIVATE:
+        await INTAKE.cancel(update, context)
+        return
+    row = copy_row(update.effective_user.id)
+    if row and row['status'] in ('awaiting', 'sending', 'uncertain'):
+        copy_clear(update.effective_user.id)
+        await update.effective_message.reply_text(
+            'تم إلغاء طلب الكوبي. الرسائل السابقة في تيليجرام مش بتتحذف بأمر /cancel.')
+        return
+    await INTAKE.cancel(update, context)
+
+
 def blocked_content(msg):
     entities = tuple(msg.entities or ()) + tuple(msg.caption_entities or ())
     return bool(msg.forward_origin or URL.search(msg.text or msg.caption or '') or
@@ -619,15 +798,17 @@ def main():
     commands = {'start': start, 'help': help_cmd, 'id': identify, 'faq': faq, 'support': support,
                 'paysupport': support, 'terms': terms, 'privacy': privacy, 'subscribe': subscribe,
                 'status': status, 'join': join, 'grant': grant, 'approve': grant, 'buy': buy,
-                'apply': INTAKE.apply, 'application': INTAKE.status, 'cancel': INTAKE.cancel,
+                'apply': INTAKE.apply, 'application': INTAKE.status, 'cancel': cancel_cmd,
                 'refund': refund, 'revoke': revoke, 'subs': subs, 'announce': announce,
                 'mute': moderate, 'unmute': moderate, 'ban': moderate, 'unban': moderate, 'health': health}
     commands['approve'] = approve_applicant
+    commands['menu'] = start
     commands['links'] = links
     # Moderation sees commands too. A command containing a blocked link is still removed.
     app.add_handler(MessageHandler(filters.ChatType.GROUPS & ~filters.StatusUpdate.ALL, group_message), group=-1)
     for name, handler in commands.items():
         app.add_handler(CommandHandler(name, handler))
+    app.add_handler(CallbackQueryHandler(menu_choice, pattern='^menu:'))
     app.add_handler(PreCheckoutQueryHandler(checkout))
     app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment))
     app.add_handler(MessageHandler(filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome))
@@ -635,8 +816,8 @@ def main():
     app.add_handler(ChatMemberHandler(channel_member, ChatMemberHandler.CHAT_MEMBER))
     # Forward any channel post in discovery mode to get its ID without third-party bots.
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.FORWARDED, identify))
-    app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.PHOTO, INTAKE.photo))
-    app.add_handler(MessageHandler(filters.ChatType.PRIVATE & (filters.TEXT | filters.Document.ALL) & ~filters.COMMAND, INTAKE.other))
+    app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.PHOTO, private_photo))
+    app.add_handler(MessageHandler(filters.ChatType.PRIVATE & (filters.TEXT | filters.Document.ALL) & ~filters.COMMAND, private_text))
     app.add_error_handler(errors)
     if WEBHOOK_URL:
         secret = hashlib.sha256(('avenor-webhook:' + TOKEN).encode()).hexdigest()
