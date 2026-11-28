@@ -92,6 +92,25 @@ def one_button(label, data=None, url=None):
     return InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=data, url=url)]])
 
 
+def picture(base):
+    # GitHub's upload page prefixes stored files with an index, so match on the tail of the name.
+    here = Path(__file__).parent
+    for p in sorted(here.glob('*' + base)):
+        if p.is_file():
+            return p
+    return None
+
+
+async def send_option(bot, chat, picture_name, text, markup):
+    # A photo of the tool in action when the file is in the repo, plain text otherwise.
+    pic = picture(picture_name)
+    if pic:
+        with open(pic, 'rb') as f:
+            await bot.send_photo(chat, photo=f, caption=text, reply_markup=markup)
+    else:
+        await bot.send_message(chat, text, disable_web_page_preview=True, reply_markup=markup)
+
+
 EDU_TEXT = ('التعليم 📚\n'
             'شرح أساسيات التداول، إدارة رأس المال، وخطة العمل على الشارت، خطوة بخطوة.\n'
             + ('الموقع: ' + WEBSITE_URL if WEBSITE_URL else 'لينك الموقع هيوصلك من الإدارة: ' + SUPPORT))
@@ -105,13 +124,16 @@ COPY_TEXT = ('الكوبي 📈\n'
              'البوت مش بيتحقق من الإيداع ولا بيفعّل حاجة لوحده.\n'
              'التداول فيه مخاطرة وممكن تخسر رأس مالك. مفيش ربح مضمون.')
 
-SCANNER_TEXT = ('الاسكانر 🧮\n'
+SCANNER_TEXT = ('مثال على شكل المؤشر على الشارت، مش وعد بنتائج.\n\n'
                 'مؤشر AVENOR Gold Scanner على TradingView، ومجاني للكل.\n'
-                'دوس الزرار، انسخ الكود كله، والصقه في Pine Editor جوه TradingView وبعدها Add to chart.')
+                'دوس الزرار، انسخ الكود كله، والصقه في Pine Editor جوه TradingView وبعدها Add to chart.\n\n'
+                'التداول فيه مخاطرة وممكن تخسر راس مالك، ومفيش ربح مضمون.')
 
 CHANNEL_TEXT = ('قناة التوصيات 📢\n'
                 'التوصيات بتنزل على القناة. الدخول بعد مراجعة الإدارة.\n'
                 + ('لينك القناة: ' + CHANNEL_URL if CHANNEL_URL else 'لينك القناة بيوصلك بعد ما الإدارة تراجع طلبك.'))
+
+COPY_CAPTION = ('أداء سابق لصفحة الكوبي، مش ضمان لنتائج مستقبلية. التداول فيه مخاطرة.\n\n' + COPY_TEXT)
 
 COPY_ASK = ('تمام، طلب الكوبي 📈\n'
             'ابعت صورة واحدة لتأكيد الإيداع، واكتب رقم حساب التداول فقط في وصف الصورة.\n'
@@ -604,11 +626,11 @@ async def menu_choice(update, context):
         await bot.send_message(chat, EDU_TEXT, disable_web_page_preview=True,
                                reply_markup=one_button('افتح الموقع', url=WEBSITE_URL) if WEBSITE_URL else None)
     elif action == 'copy':
-        await bot.send_message(chat, COPY_TEXT, disable_web_page_preview=True,
-                               reply_markup=one_button('ابدأ طلب الكوبي', data='menu:copystart') if ADMIN else None)
+        await send_option(bot, chat, 'copy_chart.png', COPY_CAPTION,
+                          one_button('ابدأ طلب الكوبي', data='menu:copystart') if ADMIN else None)
     elif action == 'scanner':
-        await bot.send_message(chat, SCANNER_TEXT, disable_web_page_preview=True,
-                               reply_markup=one_button('📋 صفحة الكود', url=SCANNER_URL) if SCANNER_URL else None)
+        await send_option(bot, chat, 'scanner_chart.png', SCANNER_TEXT,
+                          one_button('📋 صفحة الكود', url=SCANNER_URL) if SCANNER_URL else None)
     elif action == 'channel':
         await bot.send_message(chat, CHANNEL_TEXT, disable_web_page_preview=True,
                                reply_markup=one_button('افتح القناة', url=CHANNEL_URL) if CHANNEL_URL else None)
