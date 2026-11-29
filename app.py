@@ -34,12 +34,9 @@ ACCESS = os.getenv('ENABLE_CHANNEL_ACCESS', 'false').lower() == 'true'
 WEBHOOK_URL = os.getenv('RENDER_EXTERNAL_URL', '').rstrip('/')
 CONTACT = os.getenv('ADMIN_CONTACT', 'ابعت /support في الخاص')
 COMMUNITY = os.getenv('COMMUNITY_URL', '')
-# Client-facing links, set as Render environment variables. Empty means the bot explains
-# the route instead of sending a dead link.
-WEBSITE_URL = os.getenv('WEBSITE_URL', '')
-COPY_URL = os.getenv('COPY_URL', '')
+# The scanner page is the only client link the bot sends by itself. Education and channel
+# links are sent by the owner in private after he verifies the deposit.
 SCANNER_URL = os.getenv('SCANNER_URL', 'https://files.instinct.com/55fogcx9zuft-avenor-gold-scanner-code')
-CHANNEL_URL = os.getenv('CHANNEL_URL', '')
 REGISTER_URL = os.getenv('REGISTER_URL', 'https://dupoin.pro/oqhxs66fi')
 RULES = os.getenv('GROUP_RULES', 'احترام الجميع. ممنوع السبام والروابط والتحويلات من غير إذن. التداول فيه مخاطرة ومفيش ربح مضمون.')
 FAQ = os.getenv('SIGNALS_FAQ', '📌 التوصيات نتيجة تحليل واجتهاد، مش وعد بربح. زي أي تجارة في الدنيا، فيها مكسب وفيها مخاطرة، فادخل بمبلغ مرتاحله.')
@@ -113,7 +110,7 @@ async def send_option(bot, chat, picture_name, text, markup):
 
 EDU_TEXT = ('التعليم 📚\n'
             'شرح أساسيات التداول، إدارة رأس المال، وخطة العمل على الشارت، خطوة بخطوة.\n'
-            + ('الموقع: ' + WEBSITE_URL if WEBSITE_URL else 'لينك الموقع هيوصلك من الإدارة: ' + SUPPORT))
+            'بعد ما الإدارة تتأكد من إيداعك، بيوصلك لينك التعليم هنا في الخاص.')
 
 COPY_TEXT = ('الكوبي 📈\n'
              'توصياتنا بتتنسخ على حسابك عند الوسيط، من غير ما تفتح الصفقة بنفسك.\n\n'
@@ -130,42 +127,42 @@ SCANNER_TEXT = ('مثال على شكل المؤشر على الشارت، مش 
                 'التداول فيه مخاطرة وممكن تخسر راس مالك، ومفيش ربح مضمون.')
 
 CHANNEL_TEXT = ('قناة التوصيات 📢\n'
-                'التوصيات بتنزل على القناة. الدخول بعد مراجعة الإدارة.\n'
-                + ('لينك القناة: ' + CHANNEL_URL if CHANNEL_URL else 'لينك القناة بيوصلك بعد ما الإدارة تراجع طلبك.'))
+                'التوصيات بتنزل على القناة. بعد ما الإدارة تتأكد من إيداعك، بيوصلك لينك القناة هنا في الخاص.')
 
 COPY_CAPTION = ('أداء سابق لصفحة الكوبي، مش ضمان لنتائج مستقبلية. التداول فيه مخاطرة.\n\n' + COPY_TEXT)
 
-COPY_ASK = ('تمام، طلب الكوبي 📈\n'
-            'ابعت صورة واحدة لتأكيد الإيداع، واكتب رقم حساب التداول فقط في وصف الصورة.\n'
-            'اخفي بيانات البطاقة والحساب البنكي والعنوان قبل ما تبعتها.\n'
-            'الصورة ورقم الحساب بيوصلوا لإدارة Avenor في الخاص على تيليجرام للمراجعة، ومش بيتحفظوا في قاعدة بيانات البوت.\n'
-            '/cancel للإلغاء قبل الإرسال.')
+REQ_LABEL = {'edu': 'طلب تعليم', 'copy': 'طلب كوبي', 'channel': 'طلب قناة توصيات'}
+REQ_INTRO = {'edu': 'طلب التعليم 📚', 'copy': 'طلب الكوبي 📈', 'channel': 'طلب قناة التوصيات 📢'}
+ASK = ('ابعت صورة واحدة لتأكيد الإيداع، واكتب رقم حساب التداول فقط في وصف الصورة.\n'
+       'اخفي بيانات البطاقة والحساب البنكي والعنوان قبل ما تبعتها.\n'
+       'الصورة ورقم الحساب بيوصلوا لإدارة Avenor في الخاص على تيليجرام للمراجعة، ومش بيتحفظوا في قاعدة بيانات البوت.\n'
+       '/cancel للإلغاء قبل الإرسال.')
 COPY_WAIT = 'مستني صورة تأكيد الإيداع، واكتب رقم حساب التداول فقط في وصف الصورة. /cancel للإلغاء.'
 COPY_BAD = 'ابعت الصورة من جديد واكتب رقم حساب التداول فقط في وصفها، من غير أي كلام تاني.'
 COPY_OK = ('وصل طلبك للإدارة للمراجعة ✅\n'
-           'ده مش تأكيد قبول، والإدارة هي اللي بتفعّل الكوبي على حسابك بعد المراجعة.\n'
+           'ده مش تأكيد قبول. الإدارة هي اللي بتراجع الإيداع وتبعتهولك على الخاص.\n'
            'لو المراجعة اتأخرت: ' + SUPPORT)
 COPY_FAIL = 'تعذر تأكيد وصول الطلب. متبعتش تاني دلوقتي، وكلّم الدعم: ' + SUPPORT
 
-STORE.db.executescript('CREATE TABLE IF NOT EXISTS copy_requests(user_id INTEGER PRIMARY KEY, '
-                       'status TEXT NOT NULL, updated INTEGER NOT NULL);')
+STORE.db.executescript('CREATE TABLE IF NOT EXISTS requests(user_id INTEGER PRIMARY KEY, '
+                       'purpose TEXT NOT NULL, status TEXT NOT NULL, updated INTEGER NOT NULL);')
 STORE.db.commit()
 
 
-def copy_row(uid):
-    return STORE.db.execute('SELECT * FROM copy_requests WHERE user_id=?', (uid,)).fetchone()
+def req_row(uid):
+    return STORE.db.execute('SELECT * FROM requests WHERE user_id=?', (uid,)).fetchone()
 
 
-def copy_put(uid, status):
+def req_put(uid, purpose, status):
     with STORE.db:
-        STORE.db.execute('INSERT INTO copy_requests VALUES(?,?,?) ON CONFLICT(user_id) '
-                         'DO UPDATE SET status=excluded.status, updated=excluded.updated',
-                         (uid, status, int(time.time())))
+        STORE.db.execute('INSERT INTO requests VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET '
+                         'purpose=excluded.purpose, status=excluded.status, updated=excluded.updated',
+                         (uid, purpose, status, int(time.time())))
 
 
-def copy_clear(uid):
+def req_clear(uid):
     with STORE.db:
-        STORE.db.execute('DELETE FROM copy_requests WHERE user_id=?', (uid,))
+        STORE.db.execute('DELETE FROM requests WHERE user_id=?', (uid,))
 
 
 async def alert(bot, key, text):
@@ -624,44 +621,48 @@ async def menu_choice(update, context):
     bot = context.bot
     if action == 'edu':
         await bot.send_message(chat, EDU_TEXT, disable_web_page_preview=True,
-                               reply_markup=one_button('افتح الموقع', url=WEBSITE_URL) if WEBSITE_URL else None)
+                               reply_markup=one_button('قدّم طلب التعليم', data='menu:eduapply') if ADMIN else None)
     elif action == 'copy':
         await send_option(bot, chat, 'copy_chart.png', COPY_CAPTION,
-                          one_button('ابدأ طلب الكوبي', data='menu:copystart') if ADMIN else None)
+                          one_button('ابدأ طلب الكوبي', data='menu:copyapply') if ADMIN else None)
     elif action == 'scanner':
         await send_option(bot, chat, 'scanner_chart.png', SCANNER_TEXT,
                           one_button('📋 صفحة الكود', url=SCANNER_URL) if SCANNER_URL else None)
     elif action == 'channel':
         await bot.send_message(chat, CHANNEL_TEXT, disable_web_page_preview=True,
-                               reply_markup=one_button('افتح القناة', url=CHANNEL_URL) if CHANNEL_URL else None)
-        await bot.send_message(chat, wording('/start'), disable_web_page_preview=True,
-                               reply_markup=one_button('قدّم طلب الانضمام', data='menu:apply'))
+                               reply_markup=one_button('قدّم طلب الانضمام', data='menu:channelapply')
+                               if ADMIN else None)
+        await bot.send_message(chat, wording('/start'), disable_web_page_preview=True)
     elif action == 'apply':
         await INTAKE.apply(update, context)
-    elif action == 'copystart':
-        await copy_begin(update, context)
+    elif action in ('copystart', 'copyapply'):
+        await begin_request(update, context, 'copy')
+    elif action == 'eduapply':
+        await begin_request(update, context, 'edu')
+    elif action == 'channelapply':
+        await begin_request(update, context, 'channel')
 
 
-async def copy_begin(update, context):
+async def begin_request(update, context, purpose):
     user = update.effective_user
     chat = update.effective_chat
     if not user or not chat or chat.type != ChatType.PRIVATE:
         await context.bot.send_message(user.id if user else ADMIN,
-                                       'ابعت /start في خاص البوت واختار الكوبي من الأزرار.')
+                                       'ابعت /start في خاص البوت واختار من الأزرار.')
         return
     if not ADMIN:
         await context.bot.send_message(chat.id, 'الطلبات مش متاحة دلوقتي. كلّم الدعم: ' + SUPPORT)
         return
-    copy_put(user.id, 'awaiting')
-    await context.bot.send_message(chat.id, COPY_ASK)
+    req_put(user.id, purpose, 'awaiting')
+    await context.bot.send_message(chat.id, REQ_INTRO.get(purpose, 'طلب جديد') + '\n' + ASK)
 
 
-async def copy_photo(update, context):
+async def request_photo(update, context):
     msg = update.effective_message
     user = update.effective_user
     if not msg or not user or not msg.photo:
         return False
-    row = copy_row(user.id)
+    row = req_row(user.id)
     if not row or row['status'] != 'awaiting':
         return False
     if getattr(msg, 'media_group_id', None):
@@ -671,30 +672,36 @@ async def copy_photo(update, context):
     if not ACCOUNT.fullmatch(account):
         await msg.reply_text(COPY_BAD)
         return True
-    copy_put(user.id, 'sending')
+    req_put(user.id, row['purpose'], 'sending')
+    who = 'Telegram User ID: ' + str(user.id)
+    if getattr(user, 'username', None):
+        who += ' (@' + user.username + ')'
+    if getattr(user, 'full_name', None):
+        who += '\nالاسم: ' + user.full_name[:80]
     try:
         await context.bot.send_photo(chat_id=ADMIN, photo=msg.photo[-1].file_id, protect_content=True,
-                                     caption=('طلب كوبي جديد\nTelegram User ID: ' + str(user.id) +
+                                     caption=(REQ_LABEL.get(row['purpose'], 'طلب جديد') + '\n' + who +
                                               '\nحساب التداول: ' + account +
                                               '\n\nالمستخدم بعت البيانات بنفسه. الصورة مش تحقق من إيداع فعلي. '
-                                              'راجع سجلك عند الوسيط قبل التفعيل. البوت مش بيفعّل الكوبي ولا بيضيف صلاحيات.'))
+                                              'راجع سجلك عند الوسيط، ولو الإيداع تمام ابعتله اللينك على الخاص. '
+                                              'البوت مش بيفعّل حاجة ولا بيضيف صلاحيات.'))
     except TelegramError:
-        copy_put(user.id, 'uncertain')
+        req_put(user.id, row['purpose'], 'uncertain')
         await msg.reply_text(COPY_FAIL)
         return True
-    copy_put(user.id, 'submitted')
+    req_put(user.id, row['purpose'], 'submitted')
     await msg.reply_text(COPY_OK)
     return True
 
 
 async def private_photo(update, context):
-    if await copy_photo(update, context):
+    if await request_photo(update, context):
         return
     await INTAKE.photo(update, context)
 
 
 async def private_text(update, context):
-    row = copy_row(update.effective_user.id) if update.effective_user else None
+    row = req_row(update.effective_user.id) if update.effective_user else None
     if row and row['status'] == 'awaiting' and getattr(update.effective_message, 'text', None):
         await update.effective_message.reply_text(COPY_WAIT)
         return
@@ -705,11 +712,11 @@ async def cancel_cmd(update, context):
     if update.effective_chat.type != ChatType.PRIVATE:
         await INTAKE.cancel(update, context)
         return
-    row = copy_row(update.effective_user.id)
+    row = req_row(update.effective_user.id)
     if row and row['status'] in ('awaiting', 'sending', 'uncertain'):
-        copy_clear(update.effective_user.id)
+        req_clear(update.effective_user.id)
         await update.effective_message.reply_text(
-            'تم إلغاء طلب الكوبي. الرسائل السابقة في تيليجرام مش بتتحذف بأمر /cancel.')
+            'تم إلغاء الطلب. الرسائل السابقة في تيليجرام مش بتتحذف بأمر /cancel.')
         return
     await INTAKE.cancel(update, context)
 
