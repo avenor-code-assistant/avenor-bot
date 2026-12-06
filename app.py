@@ -34,9 +34,10 @@ ACCESS = os.getenv('ENABLE_CHANNEL_ACCESS', 'false').lower() == 'true'
 WEBHOOK_URL = os.getenv('RENDER_EXTERNAL_URL', '').rstrip('/')
 CONTACT = os.getenv('ADMIN_CONTACT', 'ابعت /support في الخاص')
 COMMUNITY = os.getenv('COMMUNITY_URL', '')
-# The scanner page is the only client link the bot sends by itself. Education and channel
-# links are sent by the owner in private after he verifies the deposit.
+# The scanner page and the education site are client links the bot sends by itself. The
+# channel link is sent by the owner in private after he verifies the deposit.
 SCANNER_URL = os.getenv('SCANNER_URL', 'https://files.instinct.com/55fogcx9zuft-avenor-gold-scanner-code')
+EDU_URL = os.getenv('EDU_URL', 'https://www.richs-club.com/?lang=ar')
 REGISTER_URL = os.getenv('REGISTER_URL', 'https://dupoin.pro/oqhxs66fi')
 RULES = os.getenv('GROUP_RULES', 'احترام الجميع. ممنوع السبام والروابط والتحويلات من غير إذن. التداول فيه مخاطرة ومفيش ربح مضمون.')
 FAQ = os.getenv('SIGNALS_FAQ', '📌 التوصيات نتيجة تحليل واجتهاد، مش وعد بربح. زي أي تجارة في الدنيا، فيها مكسب وفيها مخاطرة، فادخل بمبلغ مرتاحله.')
@@ -109,8 +110,11 @@ async def send_option(bot, chat, picture_name, text, markup):
 
 
 EDU_TEXT = ('التعليم 📚\n'
-            'شرح أساسيات التداول، إدارة رأس المال، وخطة العمل على الشارت، خطوة بخطوة.\n'
-            'بعد ما الإدارة تتأكد من إيداعك، بيوصلك لينك التعليم هنا في الخاص.')
+            'شرح أساسيات التداول، إدارة رأس المال، وخطة العمل على الشارت، من الصفر للاحتراف.\n'
+            'الكورسات والشرح على موقعنا، ادخل واختار اللي يناسبك 👇')
+
+EDU_ACTIVATE = ('ملاحظة مهمة: بعد ما تفتح حساب عند البروكر، ابعتلي سكرين شوت من البروكر فيه الإيداع '
+                'عشان حسابك يتفعل وتقدر تستفيد بالتعليم من الصفر للاحتراف.')
 
 COPY_TEXT = ('الكوبي 📈\n'
              'توصياتنا بتتنسخ على حسابك عند الوسيط، من غير ما تفتح الصفقة بنفسك.\n\n'
@@ -621,7 +625,9 @@ async def menu_choice(update, context):
     bot = context.bot
     if action == 'edu':
         await bot.send_message(chat, EDU_TEXT, disable_web_page_preview=True,
-                               reply_markup=one_button('قدّم طلب التعليم', data='menu:eduapply') if ADMIN else None)
+                               reply_markup=one_button('🌐 افتح موقع الكورسات', url=EDU_URL) if EDU_URL else None)
+        await bot.send_message(chat, EDU_ACTIVATE, disable_web_page_preview=True,
+                               reply_markup=one_button('📸 ابعت صورة الإيداع', data='menu:eduapply') if ADMIN else None)
     elif action == 'copy':
         await send_option(bot, chat, 'copy_chart.png', COPY_CAPTION,
                           one_button('ابدأ طلب الكوبي', data='menu:copyapply') if ADMIN else None)
