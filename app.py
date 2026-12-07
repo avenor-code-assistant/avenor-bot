@@ -72,7 +72,10 @@ def keyboard():
 
 SUPPORT = '@eng_Ali_zagloul'
 MENU_INTRO = ('أهلاً بيك في Avenor 👋\n'
-              'اختار إنت عايز إيه وأنا أبعتلك اللينك على طول:')
+              'اختار إنت عايز إيه من الأزرار اللي تحت:')
+# Sales are off in this deployment, so clients never see internal switch wording.
+SUBSCRIPTION_OFF = ('الاشتراك في قناة التوصيات بيتظبط مع الإدارة: ' + SUPPORT +
+                    '\nابعت /support وقول إنك عايز تشترك في القناة.')
 
 
 def menu_keyboard():
@@ -113,8 +116,9 @@ EDU_TEXT = ('التعليم 📚\n'
             'شرح أساسيات التداول، إدارة رأس المال، وخطة العمل على الشارت، من الصفر للاحتراف.\n'
             'الكورسات والشرح على موقعنا، ادخل واختار اللي يناسبك 👇')
 
-EDU_ACTIVATE = ('ملاحظة مهمة: بعد ما تفتح حساب عند البروكر، ابعتلي سكرين شوت من البروكر فيه الإيداع '
-                'عشان حسابك يتفعل وتقدر تستفيد بالتعليم من الصفر للاحتراف.')
+EDU_ACTIVATE = ('ملاحظة مهمة: حساب البروكر بيتفتح من رابط الإدارة:\n' + REGISTER_URL + '\n'
+                'بعد ما تفتحه، ابعتلي سكرين شوت من البروكر فيه الإيداع عشان الإدارة تراجع وتفعّل حسابك '
+                'وتقدر تستفيد بالتعليم من الصفر للاحتراف.')
 
 COPY_TEXT = ('الكوبي 📈\n'
              'توصياتنا بتتنسخ على حسابك عند الوسيط، من غير ما تفتح الصفقة بنفسك.\n\n'
@@ -131,7 +135,8 @@ SCANNER_TEXT = ('مثال على شكل المؤشر على الشارت، مش 
                 'التداول فيه مخاطرة وممكن تخسر راس مالك، ومفيش ربح مضمون.')
 
 CHANNEL_TEXT = ('قناة التوصيات 📢\n'
-                'التوصيات بتنزل على القناة. بعد ما الإدارة تتأكد من إيداعك، بيوصلك لينك القناة هنا في الخاص.')
+                'التوصيات بتنزل على القناة. بعد ما الإدارة تتأكد من إيداعك، بيوصلك لينك القناة هنا في الخاص.\n'
+                'لو لسه مفتحتش حساب عند البروكر، سجّل من رابط الإدارة: ' + REGISTER_URL)
 
 COPY_CAPTION = ('أداء سابق لصفحة الكوبي، مش ضمان لنتائج مستقبلية. التداول فيه مخاطرة.\n\n' + COPY_TEXT)
 
@@ -241,6 +246,9 @@ async def support(update, context):
 
 
 async def terms(update, context):
+    if not SALES:
+        await update.effective_message.reply_text(SUBSCRIPTION_OFF + '\n\n' + FAQ)
+        return
     await update.effective_message.reply_text(f'{TERMS}\n\nسياسة الاسترداد:\n{REFUNDS}\n\n{FAQ}')
 
 
@@ -250,7 +258,7 @@ async def privacy(update, context):
 
 async def subscribe(update, context):
     if not ACCESS:
-        await update.effective_message.reply_text('إدارة دخول القناة والاشتراكات غير مفعلة في النسخة الحالية.')
+        await update.effective_message.reply_text(SUBSCRIPTION_OFF)
         return
     if not READY:
         await update.effective_message.reply_text('البوت لسه تحت الإعداد.')
@@ -267,7 +275,7 @@ async def subscribe(update, context):
 
 async def status(update, context):
     if not ACCESS:
-        await update.effective_message.reply_text('إدارة دخول القناة والاشتراكات غير مفعلة في النسخة الحالية.')
+        await update.effective_message.reply_text(SUBSCRIPTION_OFF)
         return
     if update.effective_chat.type != ChatType.PRIVATE:
         return
@@ -311,7 +319,7 @@ async def send_access(bot, uid, end):
 
 async def join(update, context):
     if not ACCESS:
-        await update.effective_message.reply_text('إدارة دخول القناة والاشتراكات غير مفعلة في النسخة الحالية.')
+        await update.effective_message.reply_text(SUBSCRIPTION_OFF)
         return
     if not READY or update.effective_chat.type != ChatType.PRIVATE:
         return
@@ -432,7 +440,7 @@ async def channel_member(update, context):
 
 async def buy(update, context):
     if not ACCESS:
-        await update.effective_message.reply_text('إدارة دخول القناة والاشتراكات غير مفعلة في النسخة الحالية.')
+        await update.effective_message.reply_text(SUBSCRIPTION_OFF)
         return
     if not READY or not SALES or update.effective_chat.type != ChatType.PRIVATE:
         await subscribe(update, context)
@@ -619,7 +627,12 @@ async def moderate(update, context):
 
 async def menu_choice(update, context):
     q = update.callback_query
-    await q.answer()
+    # A tap that lands while the free instance is waking up can be too old to answer.
+    # Answering is best effort: the client must still get the menu.
+    try:
+        await q.answer()
+    except TelegramError:
+        pass
     action = (q.data or '').split(':', 1)[-1]
     chat = q.message.chat_id if q.message else update.effective_chat.id
     bot = context.bot
@@ -638,7 +651,6 @@ async def menu_choice(update, context):
         await bot.send_message(chat, CHANNEL_TEXT, disable_web_page_preview=True,
                                reply_markup=one_button('قدّم طلب الانضمام', data='menu:channelapply')
                                if ADMIN else None)
-        await bot.send_message(chat, wording('/start'), disable_web_page_preview=True)
     elif action == 'apply':
         await INTAKE.apply(update, context)
     elif action in ('copystart', 'copyapply'):
@@ -706,12 +718,34 @@ async def private_photo(update, context):
     await INTAKE.photo(update, context)
 
 
+async def menu_fallback(update, context):
+    # One gentle pointer back to the buttons. Never leave a client with silence.
+    await context.bot.send_message(update.effective_chat.id, MENU_INTRO, reply_markup=menu_keyboard())
+
+
 async def private_text(update, context):
-    row = req_row(update.effective_user.id) if update.effective_user else None
-    if row and row['status'] == 'awaiting' and getattr(update.effective_message, 'text', None):
+    user = update.effective_user
+    msg = update.effective_message
+    row = req_row(user.id) if user else None
+    if row and row['status'] == 'awaiting':
+        # Covers text and a screenshot sent as a file: both mean "still waiting for the photo".
+        await msg.reply_text(COPY_WAIT)
+        return
+    legacy = INTAKE.row(user.id) if user else None
+    if legacy and legacy['status'] == 'awaiting':
+        await INTAKE.other(update, context)
+        return
+    await menu_fallback(update, context)
+
+
+async def private_other(update, context):
+    # Voice notes, video, stickers and unknown commands get the same single pointer.
+    user = update.effective_user
+    row = req_row(user.id) if user else None
+    if row and row['status'] == 'awaiting':
         await update.effective_message.reply_text(COPY_WAIT)
         return
-    await INTAKE.other(update, context)
+    await menu_fallback(update, context)
 
 
 async def cancel_cmd(update, context):
@@ -853,6 +887,8 @@ def main():
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.FORWARDED, identify))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.PHOTO, private_photo))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & (filters.TEXT | filters.Document.ALL) & ~filters.COMMAND, private_text))
+    # Last resort in private: anything else (voice, video, sticker, unknown command) gets the menu.
+    app.add_handler(MessageHandler(filters.ChatType.PRIVATE, private_other))
     app.add_error_handler(errors)
     if WEBHOOK_URL:
         secret = hashlib.sha256(('avenor-webhook:' + TOKEN).encode()).hexdigest()
